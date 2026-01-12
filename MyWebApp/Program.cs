@@ -3,10 +3,14 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Identity.Web;
 using Microsoft.Identity.Abstractions;
 using Microsoft.Identity.Web.Resource;
+using Microsoft.EntityFrameworkCore;
+using MyWebApp.Data;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
+builder.Services.AddDbContext<ApplicationDbContext>(opt =>
+    opt.UseInMemoryDatabase("UserList"));
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddMicrosoftIdentityWebApi(builder.Configuration.GetSection("AzureAdB2C"));
 builder.Services.AddAuthorization();
@@ -49,6 +53,22 @@ app.MapGet("/weatherforecast", (HttpContext httpContext) =>
 .WithName("GetWeatherForecast")
 .WithOpenApi()
 .RequireAuthorization();
+
+app.MapPost("/register", async (User user, ApplicationDbContext db) =>
+{
+    var allowedRoles = new[] { "contractor", "admin", "staff" };
+    if (!allowedRoles.Contains(user.Role.ToLower()))
+    {
+        return Results.BadRequest("Invalid role. Allowed roles are: contractor, admin, staff.");
+    }
+
+    db.Users.Add(user);
+    await db.SaveChangesAsync();
+
+    return Results.Created($"/users/{user.Id}", user);
+})
+.WithName("RegisterUser")
+.WithOpenApi();
 
 app.Run();
 
